@@ -3,6 +3,7 @@ export interface UserProfile {
   name: string;
   email: string;
   createdAt: string; // ISO date string or Firebase Timestamp
+  imageURL?: string;
   onboardingCompleted: boolean;
   preferences?: {
     domain?: string;

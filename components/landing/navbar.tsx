@@ -54,7 +54,7 @@ export const Navbar = () => {
                         <Link href="/signin" className="text-sm font-semibold text-gray-700 hover:text-primary transition-colors">
                             Connexion
                         </Link>
-                        <Link href="/onboarding">
+                        <Link href="/signup">
                             <Button className="bg-primary hover:bg-dark-blue text-white rounded-full px-6 font-semibold shadow-sm transition-all shadow-primary/20">
                                 Créer un compte gratuit
                             </Button>
@@ -92,7 +92,7 @@ export const Navbar = () => {
                                     Connexion
                                 </Button>
                             </Link>
-                            <Link href="/onboarding" onClick={() => setIsOpen(false)}>
+                            <Link href="/signup" onClick={() => setIsOpen(false)}>
                                 <Button className="w-full justify-center rounded-xl h-12 text-base font-semibold bg-primary hover:bg-dark-blue text-white">
                                     Créer un compte gratuit
                                 </Button>

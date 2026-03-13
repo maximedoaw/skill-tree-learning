@@ -66,7 +66,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             if (userProfile) {
                 if (!userProfile.onboardingCompleted && !isOnboardingPage && pathname !== '/') {
                     router.push('/onboarding');
-                } else if (userProfile.onboardingCompleted && (isOnboardingPage || isAuthPage)) {
+                } else if (userProfile.onboardingCompleted && (isOnboardingPage || isAuthPage || pathname === '/')) {
                     router.push('/dashboard');
                 }
             } else {
