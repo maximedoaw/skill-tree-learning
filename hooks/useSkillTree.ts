@@ -69,6 +69,11 @@ export function useSkillTree() {
                      id: `lesson_${Date.now()}_${idx}_${lIdx}`,
                      title: l.title,
                      content: l.content,
+                     sections: l.sections?.map((sec: any) => ({
+                         id: sec.id,
+                         title: sec.title,
+                         content: sec.content,
+                     })) || [],
                      isCompleted: false,
                      exercises: l.exercises || []
                  })) || []

@@ -12,6 +12,7 @@ export async function POST(req: Request) {
     
     const body = await req.json();
     const { action, payload } = body;
+    console.log("Received action:", action, "with payload:", payload);
 
     if (action === "generateSkillTree") {
         const { domain, subDomain, level, time } = payload;
@@ -22,25 +23,37 @@ export async function POST(req: Request) {
           L'utilisateur a un niveau actuel : "${level}" et peut y consacrer : "${time}".
           
           Génère un parcours d'apprentissage ("Skill Tree") ultra-réaliste et structuré.
-          Chaque compétence (Skill) doit être une étape logique vers la maîtrise totale du domaine specifically : "${domain}"${subDomain ? ` et plus particulièrement sur ${subDomain}` : ""}.
+          Chaque compétence (Skill) doit être une étape logique vers la maîtrise totale du domaine.
           
-          STRUCTURE REQUISE (Respecte strictement le type TypeScript Skill) :
-          - Chaque Skill doit avoir un "title" et une "description".
-          - Chaque Skill doit contenir au moins 1 "lessons".
-          - Chaque Lesson doit avoir un "title", un "content" (Markdown riche en français) et un tableau "exercises".
-          - Chaque Exercise doit avoir un "type" ('quiz' ou 'practical'), un "prompt" et un "expectedAnswer".
+          STRUCTURE REQUISE :
+          - Chaque Skill a un "title" et une "description".
+          - Chaque Skill contient au moins 2 "lessons".
+          - Chaque Lesson a un "title", un "content" (résumé court), un tableau "sections" et un tableau "exercises".
           
-          CONTRAINTE PÉDAGOGIQUE :
-          - Crée entre 4 et 6 compétences majeures.
-          - Pour chaque compétence, génère des leçons concrètes avec du contenu utile (pas de placeholders).
-          - Les quiz doivent être stimulants et les exercices pratiques doivent être actionnables.
+          SECTIONS DE LEÇON (CRITIQUE) :
+          Chaque lesson DOIT contenir un tableau "sections" de 3 à 5 sections. Chaque section a :
+          - "id" : un slug unique (ex: "intro-variables", "boucles-for")
+          - "title" : titre de la section
+          - "content" : contenu DÉTAILLÉ en Markdown riche (minimum 200 mots par section)
           
-          Retourne UNIQUEMENT un objet JSON valide avec cette structure :
+          Le contenu Markdown de chaque section DOIT inclure :
+          - Des titres ## et ### pour structurer
+          - Des **mots en gras** et *en italique* pour l'emphase
+          - Des blocs de code \`\`\`language avec des exemples réels et commentés
+          - Des listes à puces ou numérotées
+          - Des > blockquotes pour les conseils/astuces pédagogiques
+          
+          IMPORTANT (FORMATAGE JSON) :
+          - Retourne UNIQUEMENT le JSON. Pas de texte avant ou après.
+          - Échappe correctement les caractères spéciaux, les guillemets et les retours à la ligne (\\n) à l'intérieur des chaînes de caractères pour que le JSON soit valide.
+          - N'utilise PAS de blocs de code markdown (ex: \`\`\`json) dans ta réponse.
+          
+          RETOURNE UNIQUEMENT CET OBJET JSON :
           {
-            "goal": "Objectif final personnalisé",
+            "goal": "Objectif final personnalisé en français",
             "skills": [
               {
-                "id": "uuid-1",
+                "id": "skill-1",
                 "title": "...",
                 "description": "...",
                 "status": "locked",
@@ -49,7 +62,14 @@ export async function POST(req: Request) {
                   {
                     "id": "l-1",
                     "title": "...",
-                    "content": "Contenu pédagogique détaillé en Markdown...",
+                    "content": "Résumé court de la leçon",
+                    "sections": [
+                      {
+                        "id": "section-slug",
+                        "title": "Titre de la Section",
+                        "content": "## Titre\\n\\nContenu Markdown riche..."
+                      }
+                    ],
                     "exercises": [
                       { "id": "e-1", "type": "quiz", "prompt": "...", "expectedAnswer": "..." }
                     ]
@@ -59,25 +79,46 @@ export async function POST(req: Request) {
             ]
           }
         `;
- 
+
         try {
+            console.log("Calling Gemini API with model: gemini-3-flash-preview");
             const response = await ai.models.generateContent({
                 model: "gemini-3-flash-preview",
-                contents: prompt,
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
                 config: {
                     responseMimeType: "application/json",
                 }
             });
 
             const text = response.text || "{}";
-            // Clean up potentially wrapped markdown JSON block
-            const cleanedText = text.replace(/```json\n?|\n?```/g, "").trim();
-            const data = JSON.parse(cleanedText);
+            console.log("Raw Gemini response text length:", text.length);
+
+            // Robust cleaning
+            let cleanedText = text.trim();
             
-            return NextResponse.json(data);
+            // Remove potential markdown wrappers
+            if (cleanedText.startsWith("```")) {
+                cleanedText = cleanedText.replace(/^```[a-z]*\n/i, "").replace(/\n```$/g, "");
+            }
+
+            // Fallback: search for the first '{' and last '}' if parsing fails
+            try {
+                const data = JSON.parse(cleanedText);
+                return NextResponse.json(data);
+            } catch (parseError) {
+                console.warn("Standard JSON parse failed, attempting extraction...");
+                const firstBrace = cleanedText.indexOf("{");
+                const lastBrace = cleanedText.lastIndexOf("}");
+                if (firstBrace !== -1 && lastBrace !== -1) {
+                    const extracted = cleanedText.substring(firstBrace, lastBrace + 1);
+                    const data = JSON.parse(extracted);
+                    return NextResponse.json(data);
+                }
+                throw parseError;
+            }
         } catch (genError) {
             console.error("GenAI Error:", genError);
-            return NextResponse.json({ error: "Erreur lors de l'appel au modèle d'IA." }, { status: 500 });
+            return NextResponse.json({ error: "Erreur lors de la génération. Veuillez réessayer." }, { status: 500 });
         }
     }
 

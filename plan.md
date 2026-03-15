@@ -119,7 +119,7 @@ components/
 
   dashboard/
     skill-tree.tsx
-    skill-card.tsx
+    skill-circle.tsx
     progress-bar.tsx
 
   learning/

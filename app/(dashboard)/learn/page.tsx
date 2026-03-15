@@ -2,7 +2,6 @@
 
 import { useAuth } from "@/hooks/useAuth";
 import { Loader2 } from "lucide-react";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 
 export default function LearnPage() {
     const { user, userProfile, loading } = useAuth();
@@ -21,17 +20,16 @@ export default function LearnPage() {
 
     return (
         <div className="flex-1 flex flex-col min-h-screen bg-gray-50/30 overflow-x-hidden relative w-full pb-12">
-            <div className="bg-white border-b border-gray-100 py-6 px-4 md:py-8 sm:px-6 lg:px-8">
+            <header className="bg-white border-b border-gray-100 py-6 px-4 md:py-8 sm:px-6 lg:px-8">
                 <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
-                        <SidebarTrigger className="flex md:hidden" />
                         <div>
                             <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">Ressources & Apprentissage 📚</h1>
                             <p className="text-gray-500 mt-1 text-sm md:text-base">Consultez des ressources recommandées par l'IA.</p>
                         </div>
                     </div>
                 </div>
-            </div>
+            </header>
 
             <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-8">
                 <div className="text-center py-20 bg-white rounded-3xl border border-gray-100 shadow-sm mt-10">

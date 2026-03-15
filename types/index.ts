@@ -23,11 +23,18 @@ export interface Skill {
   lessons?: Lesson[];
 }
 
+export interface LessonSection {
+  id: string;
+  title: string;
+  content: string; // Rich markdown content
+}
+
 export interface Lesson {
   id: string;
   skillId: string;
   title: string;
-  content: string; // Markdown or rich text content for the lesson
+  content: string; // Markdown or rich text content for the lesson (fallback)
+  sections?: LessonSection[];
   exercises?: Exercise[];
   isCompleted: boolean;
 }

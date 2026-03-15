@@ -1,148 +1,256 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { CheckCircle2, Lock, Flame, BookOpen } from "lucide-react";
-import { CircleFlag } from 'react-circle-flags';
+import { useRef, useState, useLayoutEffect } from "react";
+import { CheckCircle2, Lock, Flame } from "lucide-react";
+import { SkillCircle } from "./skill-circle";
 import { Skill, Lesson } from "@/types";
+import { useAuth } from "@/hooks/useAuth";
+import Link from "next/link";
 
 interface SkillTreeProps {
     skills: Skill[];
     progress: number;
 }
 
+// ─── SHARED PATH MATH ────────────────────────────────────────────────────────
+// SVG_WIDTH is the logical coordinate space the path is drawn in.
+// DOM nodes must be placed at (svgCoord * scale) to match exactly.
+const PATTERN = [0, 110, 180, 110, 0, -110, -180, -110] as const;
+const NODE_INTERVAL = 220;
+const NODE_RADIUS = 48;
+const SVG_WIDTH = 800;
+const CENTER_X = SVG_WIDTH / 2;
+
+function getOffsetX(index: number): number {
+    return PATTERN[index % PATTERN.length];
+}
+
+// SVG-space coordinates of a node centre
+function nodeCenterSVG(index: number) {
+    return {
+        cx: CENTER_X + getOffsetX(index),
+        cy: index * NODE_INTERVAL + NODE_RADIUS,
+    };
+}
+// ─────────────────────────────────────────────────────────────────────────────
+
 export function SkillTree({ skills, progress }: SkillTreeProps) {
-    // Flatten all lessons into a single sequence for the path
-    const allItems = skills.flatMap(skill => {
-        return skill.lessons?.map((lesson, lIndex) => ({
+    const { userProfile } = useAuth();
+    const domain = userProfile?.preferences?.domain || "other";
+
+    // Measure the real rendered width of the container so we can compute
+    // exactly how much the SVG viewBox is scaled down.
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [scale, setScale] = useState(1);
+
+    useLayoutEffect(() => {
+        const update = () => {
+            if (containerRef.current) {
+                const realWidth = containerRef.current.getBoundingClientRect().width;
+                setScale(realWidth / SVG_WIDTH);
+            }
+        };
+        update();
+        const ro = new ResizeObserver(update);
+        if (containerRef.current) ro.observe(containerRef.current);
+        return () => ro.disconnect();
+    }, []);
+
+    const allItems = skills.flatMap(skill =>
+        (skill.lessons ?? []).map((lesson, lIndex) => ({
             ...lesson,
             skillTitle: skill.title,
             isFirstInSkill: lIndex === 0,
             skillIndex: skills.indexOf(skill),
-            status: skill.status // For now simplify status logic
-        })) || [];
-    });
+        }))
+    );
 
-    // Snaking offsets logic
-    const getOffsets = (index: number) => {
-        // 0, 110, 180, 110, 0, -110, -180, -110 ...
-        const pattern = [0, 110, 180, 110, 0, -110, -180, -110];
-        return pattern[index % pattern.length];
-    };
-
-    const nodeInterval = 220;
-    const nodeCenterOffset = 64;
+    const totalHeightSVG = allItems.length * NODE_INTERVAL + 160;
+    const totalHeightDOM = totalHeightSVG * scale;
 
     return (
-        <div className="relative w-full max-w-[800px] flex flex-col items-center py-10 min-h-[800px]">
+        <div
+            ref={containerRef}
+            className="relative w-full max-w-[800px] mx-auto flex flex-col items-center py-10 overflow-visible"
+            style={{ minHeight: `${totalHeightDOM}px` }}
+        >
+            {/* ── Winding road SVG — fills the container width, scales height proportionally ── */}
+            <svg
+                className="absolute inset-0 w-full overflow-visible pointer-events-none"
+                style={{ height: totalHeightDOM }}
+                viewBox={`0 0 ${SVG_WIDTH} ${totalHeightSVG}`}
+                preserveAspectRatio="xMidYMin meet"
+            >
+                <defs>
+                    {/* Outer glow / shadow on the road */}
+                    <filter id="roadShadow" x="-20%" y="-5%" width="140%" height="110%">
+                        <feGaussianBlur in="SourceAlpha" stdDeviation="6" result="blur" />
+                        <feOffset dx="0" dy="6" result="offsetBlur" />
+                        <feFlood floodColor="#94a3b8" floodOpacity="0.18" result="color" />
+                        <feComposite in="color" in2="offsetBlur" operator="in" result="shadow" />
+                        <feMerge>
+                            <feMergeNode in="shadow" />
+                            <feMergeNode in="SourceGraphic" />
+                        </feMerge>
+                    </filter>
+                </defs>
 
-            {/* Winding SVG Background Line */}
-            <div className="absolute inset-0 z-0 pointer-events-none overflow-visible flex justify-center">
-                <svg className="w-full h-full overflow-visible">
-                    <defs>
-                        <filter id="zigzagShadow" x="-20%" y="-20%" width="140%" height="140%">
-                            <feGaussianBlur in="SourceAlpha" stdDeviation="3" />
-                            <feOffset dx="0" dy="4" result="offsetblur" />
-                            <feComponentTransfer>
-                                <feFuncA type="linear" slope="0.08" />
-                            </feComponentTransfer>
-                            <feMerge>
-                                <feMergeNode />
-                                <feMergeNode in="SourceGraphic" />
-                            </feMerge>
-                        </filter>
-                    </defs>
+                <g filter="url(#roadShadow)">
+                    {allItems.map((_, i) => {
+                        if (i === allItems.length - 1) return null;
+                        const { cx: x0, cy: y0 } = nodeCenterSVG(i);
+                        const { cx: x1, cy: y1 } = nodeCenterSVG(i + 1);
 
-                    <g filter="url(#zigzagShadow)">
-                        {allItems.map((_, index) => {
-                            if (index === allItems.length - 1) return null;
+                        return (
+                            <path
+                                key={`road-${i}`}
+                                d={`M ${x0} ${y0} C ${x0} ${y0 + 140}, ${x1} ${y1 - 140}, ${x1} ${y1}`}
+                                fill="none"
+                                stroke="#E2E8F0"
+                                strokeWidth="22"
+                                strokeLinecap="round"
+                            />
+                        );
+                    })}
 
-                            const startX = getOffsets(index) + 400; // Center is 400 of 800
-                            const endX = getOffsets(index + 1) + 400;
+                    {/* Dashed centre line — makes it look like a real road */}
+                    {allItems.map((_, i) => {
+                        if (i === allItems.length - 1) return null;
+                        const { cx: x0, cy: y0 } = nodeCenterSVG(i);
+                        const { cx: x1, cy: y1 } = nodeCenterSVG(i + 1);
 
-                            const startY = index * nodeInterval + nodeCenterOffset;
-                            const endY = (index + 1) * nodeInterval + nodeCenterOffset;
+                        return (
+                            <path
+                                key={`dash-${i}`}
+                                d={`M ${x0} ${y0} C ${x0} ${y0 + 140}, ${x1} ${y1 - 140}, ${x1} ${y1}`}
+                                fill="none"
+                                stroke="#CBD5E1"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeDasharray="8 14"
+                            />
+                        );
+                    })}
+                </g>
+            </svg>
 
-                            return (
-                                <path
-                                    key={`path-${index}`}
-                                    d={`M ${startX} ${startY} C ${startX} ${startY + 140}, ${endX} ${endY - 140}, ${endX} ${endY}`}
-                                    fill="none"
-                                    stroke="#E2E8F0"
-                                    strokeWidth="20"
-                                    strokeLinecap="round"
-                                />
-                            );
-                        })}
-                    </g>
-                </svg>
-            </div>
-
-            {/* Nodes representing Lessons */}
+            {/* ── Nodes ── */}
             {allItems.map((item, index) => {
-                const offset = getOffsets(index);
+                // SVG-space centre → multiply by scale → real DOM pixels
+                const { cx: cxSVG, cy: cySVG } = nodeCenterSVG(index);
+                const domX = cxSVG * scale;
+                const domY = cySVG * scale;
+
                 const isCompleted = item.isCompleted;
                 const isCurrent = !isCompleted && (index === 0 || allItems[index - 1].isCompleted);
+                const isLocked = !isCompleted && !isCurrent;
 
-                // Flag logic or icon logic
-                const flagCodes = ["us", "gb", "fr", "jp", "de", "es", "ca", "it", "kr", "br", "nl", "se"];
-                const countryCode = flagCodes[item.skillIndex % flagCodes.length];
+                const labelSide: "right" | "left" =
+                    getOffsetX(index) >= 0 ? "right" : "left";
+
+                const NodeWrapper = isLocked ? "div" : Link;
 
                 return (
                     <motion.div
-                        key={item.id}
-                        initial={{ opacity: 0, y: 20 }}
-                        whileInView={{ opacity: 1, y: 0 }}
+                        key={`${item.id}-${index}`}
+                        initial={{ opacity: 0, scale: 0.6 }}
+                        whileInView={{ opacity: 1, scale: 1 }}
                         viewport={{ once: true }}
-                        transition={{ delay: index * 0.05 }}
-                        className="relative z-10 flex flex-col items-center mb-28 last:mb-0 w-full"
-                        style={{ transform: `translateX(${offset}px)` }}
+                        transition={{ delay: index * 0.04, type: "spring", stiffness: 200, damping: 18 }}
+                        className="absolute z-10 flex flex-col items-center pointer-events-none"
+                        style={{
+                            // Exact pixel match with the SVG path point
+                            left: domX,
+                            top: domY,
+                            transform: "translate(-50%, -50%)",
+                        }}
                     >
-                        {/* Skill Title Badge (only for first lesson of a skill) */}
-                        {item.isFirstInSkill && (
-                            <div className="absolute -top-12 flex flex-col items-center">
-                                <span className="bg-gray-100 text-gray-400 text-[10px] font-black uppercase tracking-[0.3em] px-3 py-1 rounded-full mb-2 border border-gray-200/50">
-                                    Unité {item.skillIndex + 1}
-                                </span>
-                                <h3 className="text-sm font-bold text-gray-500 whitespace-nowrap opacity-60">
-                                    {item.skillTitle}
-                                </h3>
-                            </div>
-                        )}
+                        <div className="pointer-events-auto flex flex-col items-center relative">
 
-                        {/* The Node Circle */}
-                        <div className={`relative group w-20 h-20 md:w-24 md:h-24 rounded-full border-[8px] flex items-center justify-center transition-all duration-300 transform
-                          ${isCurrent
-                                ? 'border-primary bg-white cursor-pointer shadow-[0_15px_30px_-5px_rgba(37,99,235,0.3)] ring-4 ring-primary/10 hover:scale-110 active:scale-95'
-                                : isCompleted
-                                    ? 'border-green-400 bg-white'
-                                    : 'border-gray-200 bg-gray-50 opacity-60 grayscale'
-                            }`}
-                        >
-                            <div className="w-[80%] h-[80%] rounded-full overflow-hidden flex items-center justify-center bg-gray-50 border border-gray-100 shadow-inner">
-                                {item.isFirstInSkill ? (
-                                    <CircleFlag countryCode={countryCode} className="w-[130%] h-[130%] object-cover opacity-90" />
-                                ) : (
-                                    <BookOpen className={`w-8 h-8 ${isCurrent ? 'text-primary' : 'text-gray-300'}`} />
-                                )}
-                            </div>
+                            {/* ── Unit badge ── */}
+                            {item.isFirstInSkill && (
+                                <div className="absolute flex flex-col items-center"
+                                    style={{ bottom: "calc(100% + 24px)", whiteSpace: "nowrap" }}
+                                >
+                                    <span className="bg-slate-100 text-slate-400 text-[9px] font-black uppercase tracking-[0.25em] px-2.5 py-1 rounded-full mb-1">
+                                        Unit {item.skillIndex + 1}
+                                    </span>
+                                    <h3 className="text-[11px] font-black text-slate-400 opacity-50 uppercase tracking-wider">
+                                        {item.skillTitle}
+                                    </h3>
+                                </div>
+                            )}
 
-                            {/* Status Badge */}
-                            <div className={`absolute -bottom-1 -right-1 w-9 h-9 rounded-full border-4 border-white flex items-center justify-center shadow-lg transform transition-all duration-300
-                ${isCurrent ? 'bg-orange-500 text-white scale-110 animate-pulse' : isCompleted ? 'bg-green-500 text-white' : 'bg-gray-300 text-gray-500'}`}
+                            {/* ── The Node Circle ── */}
+                            <NodeWrapper
+                                href={isLocked ? "#" : `/skills/${item.id}`}
+                                className={`
+                                    relative group w-20 h-20 md:w-24 md:h-24 rounded-full border-[8px]
+                                    flex items-center justify-center transition-all duration-500 transform
+                                    ${isCurrent
+                                        ? "border-blue-600 bg-white shadow-2xl shadow-blue-200 ring-8 ring-blue-50 hover:scale-110 active:scale-95"
+                                        : isCompleted
+                                            ? "border-green-400 bg-white shadow-lg shadow-green-100 hover:scale-105"
+                                            : "border-slate-100 bg-slate-50 opacity-40 grayscale"
+                                    }
+                                `}
                             >
-                                {isCompleted ? <CheckCircle2 className="w-5 h-5" /> : isCurrent ? <Flame className="w-5 h-5 fill-white" /> : <Lock className="w-4 h-4" />}
-                            </div>
-                        </div>
+                                <SkillCircle
+                                    domain={domain}
+                                    subDomain={item.skillTitle}
+                                    isFirstInSkill={item.isFirstInSkill}
+                                    lessonTitle={item.title}
+                                    status={item.isCompleted ? "completed" : isCurrent ? "in-progress" : "locked"} skillIndex={0}                                />
 
-                        {/* Label below Node */}
-                        <div className="absolute top-[108%] flex flex-col items-center pointer-events-none w-[300px]">
+                                {/* Status badge */}
+                                <div
+                                    className={`
+                                        absolute -bottom-1 -right-1 w-9 h-9 rounded-full border-4 border-white
+                                        flex items-center justify-center shadow-lg transform transition-all duration-500
+                                        ${isCurrent
+                                            ? "bg-orange-500 text-white scale-110"
+                                            : isCompleted
+                                                ? "bg-green-500 text-white"
+                                                : "bg-slate-300 text-white"
+                                        }
+                                    `}
+                                >
+                                    {isCompleted
+                                        ? <CheckCircle2 className="w-5 h-5" />
+                                        : isCurrent
+                                            ? <Flame className="w-5 h-5 fill-white" />
+                                            : <Lock className="w-3.5 h-3.5" />
+                                    }
+                                </div>
+                            </NodeWrapper>
+
+                            {/* ── Lesson label — Optimized for Mobile ── */}
                             <motion.div
-                                className={`px-4 py-1.5 rounded-xl bg-white border shadow-md text-center
-                                  ${isCurrent ? 'border-primary/20 text-primary bg-primary/5' : isCompleted ? 'border-green-50 text-gray-900 font-semibold' : 'border-gray-50 text-gray-400 font-medium'}`}
+                                className="absolute pointer-events-none"
+                                style={{
+                                    top: "50%",
+                                    [labelSide]: "calc(100% + 18px)",
+                                    transform: "translateY(-50%)",
+                                    width: "max-content",
+                                    maxWidth: "140px"
+                                }}
                             >
-                                <h4 className="text-xs md:text-sm font-bold tracking-tight leading-tight">
-                                    {item.title}
-                                </h4>
+                                <div
+                                    className={`
+                                        px-3 py-1.5 rounded-xl bg-white/90 backdrop-blur-sm border shadow-sm
+                                        ${isCurrent
+                                            ? "border-blue-100 shadow-blue-100/20"
+                                            : isCompleted
+                                                ? "border-green-50"
+                                                : "border-gray-50 opacity-60"
+                                        }
+                                    `}
+                                >
+                                    <h4 className={`text-[11px] md:text-xs font-black tracking-tight leading-none ${isCurrent ? 'text-blue-600' : isCompleted ? 'text-gray-900' : 'text-gray-400'}`}>
+                                        {item.title}
+                                    </h4>
+                                </div>
                             </motion.div>
                         </div>
                     </motion.div>
